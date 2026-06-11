@@ -2,9 +2,14 @@ import math
 import shutil
 import subprocess
 import tempfile
+import time
 import wave
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
+
+
+DELAY_BETWEEN_ATTEMPTS_SECONDS = 5
 
 
 @dataclass
@@ -60,6 +65,24 @@ def run_attempt(attempt: PlaybackAttempt) -> CommandResult:
     return CommandResult(attempt.name, False, output or f"退出码: {completed.returncode}")
 
 
+def run_attempts_with_delay(
+    attempts: list[PlaybackAttempt],
+    runner: Callable[[PlaybackAttempt], CommandResult] = run_attempt,
+    sleeper: Callable[[int], None] = time.sleep,
+) -> list[CommandResult]:
+    results = []
+    for index, attempt in enumerate(attempts):
+        print(f"==> 尝试 {attempt.name}: {' '.join(attempt.command)}")
+        result = runner(attempt)
+        results.append(result)
+        status = "成功" if result.success else "失败"
+        print(f"{status}: {result.detail}\n")
+        if index < len(attempts) - 1:
+            print(f"等待 {DELAY_BETWEEN_ATTEMPTS_SECONDS} 秒后继续下一个测试，避免播放器声音重叠。\n")
+            sleeper(DELAY_BETWEEN_ATTEMPTS_SECONDS)
+    return results
+
+
 def summarize_results(results: list[CommandResult]) -> str:
     linux_success = any(result.success and result.name != "PowerShell SoundPlayer" for result in results)
     powershell_success = any(result.success and result.name == "PowerShell SoundPlayer" for result in results)
@@ -87,13 +110,7 @@ def main() -> int:
         print(f"已生成测试音频: {wav_path}")
         print("将依次尝试播放；如果听到声音，请记下对应播放器。\n")
 
-        results = []
-        for attempt in build_playback_attempts(wav_path):
-            print(f"==> 尝试 {attempt.name}: {' '.join(attempt.command)}")
-            result = run_attempt(attempt)
-            results.append(result)
-            status = "成功" if result.success else "失败"
-            print(f"{status}: {result.detail}\n")
+        results = run_attempts_with_delay(build_playback_attempts(wav_path))
 
         print("结论:")
         print(summarize_results(results))

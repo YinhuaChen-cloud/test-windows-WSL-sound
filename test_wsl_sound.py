@@ -6,7 +6,7 @@ from pathlib import Path
 
 from unittest.mock import patch
 
-from wsl_sound_check import CommandResult, PlaybackAttempt, build_playback_attempts, make_test_wav, run_attempt, summarize_results
+from wsl_sound_check import CommandResult, PlaybackAttempt, build_playback_attempts, make_test_wav, run_attempt, run_attempts_with_delay, summarize_results
 
 
 class WslSoundCheckTest(unittest.TestCase):
@@ -44,6 +44,26 @@ class WslSoundCheckTest(unittest.TestCase):
 
         self.assertFalse(result.success)
         self.assertIn("broken", result.detail)
+
+    def test_run_attempts_with_delay_waits_between_attempts(self):
+        attempts = [
+            PlaybackAttempt("first", ["first"]),
+            PlaybackAttempt("second", ["second"]),
+            PlaybackAttempt("third", ["third"]),
+        ]
+        slept = []
+
+        def fake_runner(attempt):
+            return CommandResult(attempt.name, True, "played")
+
+        def fake_sleep(seconds):
+            slept.append(seconds)
+
+        with patch("builtins.print"):
+            results = run_attempts_with_delay(attempts, fake_runner, fake_sleep)
+
+        self.assertEqual([result.name for result in results], ["first", "second", "third"])
+        self.assertEqual(slept, [5, 5])
 
     def test_summarize_results_reports_powershell_bridge_success(self):
         results = [
